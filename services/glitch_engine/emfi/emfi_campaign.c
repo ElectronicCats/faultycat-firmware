@@ -52,9 +52,9 @@ bool emfi_campaign_init(void) {
 bool emfi_campaign_configure(const emfi_config_t* cfg) {
     if (!cfg)
         return false;
-    if (cfg->width_us < 1u || cfg->width_us > 50u)
+    if (cfg->width_us < EMFI_PULSE_MIN_WIDTH_US || cfg->width_us > EMFI_PULSE_MAX_WIDTH_US)
         return false;
-    if (cfg->delay_us > 1000000u)
+    if (cfg->delay_us > EMFI_PULSE_MAX_DELAY_US)
         return false;
     if (cfg->repeat > 8192u) // mirror ChipWhisperer's glitch.repeat ceiling
         return false;

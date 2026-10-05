@@ -33,10 +33,24 @@
 // is a no-op electrically but masks bugs. Always compose with
 // hv_charger at the app or service layer.
 
-// Minimum and maximum pulse widths, hard-coded safety rails. Outside
-// this range, emfi_pulse_fire_manual does nothing and returns false.
+// Pulse-width rails. SAFE PRODUCTION CEILING = 50 us. The HV pulse FET (GP14) is
+// NOT rated for long on-times — a pulse of more than tens of microseconds can
+// overheat/destroy it (and EMFI pulses are normally sub-microsecond). 50 us is
+// the proven stock ceiling; EMFI pulse-width limits have NOT yet been measured on
+// the scope, so this stays at the conservative stock value until characterized.
+//
+// Define EMFI_UNLOCK_HW_LIMITS at build time ONLY for bench characterization;
+// it raises the ceiling to the u32 arithmetic limit (width_us*125 must fit u32,
+// so floor((2^32-1)/125) = 34359738 us ~34.36 s). NEVER with a mounted coil
+// firing into anything you care about.
 #define EMFI_PULSE_MIN_WIDTH_US 1u
-#define EMFI_PULSE_MAX_WIDTH_US 50u
+#ifdef EMFI_UNLOCK_HW_LIMITS
+#define EMFI_PULSE_MAX_WIDTH_US 34359738u
+#define EMFI_PULSE_MAX_DELAY_US 34359738u
+#else
+#define EMFI_PULSE_MAX_WIDTH_US 50u          // 50 us — safe stock ceiling
+#define EMFI_PULSE_MAX_DELAY_US 1000000u     // 1 s pre-pulse delay cap
+#endif
 
 // Post-fire cool-down. The legacy firmware forces 250 ms of dead
 // time after each pulse to let the cap fully bleed and the

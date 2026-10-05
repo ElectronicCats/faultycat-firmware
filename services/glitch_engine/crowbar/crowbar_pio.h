@@ -52,13 +52,32 @@ typedef enum {
     CROWBAR_OUT_HP   = 2,
 } crowbar_out_t;
 
-// width_ns minimum is one PIO tick (8 ns @ 125 MHz). Maximum capped
-// at 50 µs to keep voltage glitching from cooking the target.
+// width_ns minimum is one PIO tick (8 ns @ 125 MHz). This floor is the hardware
+// clock period; it cannot go lower. Note the *effective* glitch floor is higher
+// (~48 ns LP / ~96 ns HP measured) because the MOSFET gate must charge its Qg
+// through the 1 ohm gate resistor before it conducts — that is a hardware limit,
+// not a firmware one, so the min stays at the 1-tick timing floor.
 #define CROWBAR_PIO_WIDTH_NS_MIN 8u
-#define CROWBAR_PIO_WIDTH_NS_MAX 50000u
 
-// delay_us range mirrors EMFI: 0 (immediate) up to 1 s.
-#define CROWBAR_PIO_DELAY_US_MAX 1000000u
+// Maximum pulse width. SAFE PRODUCTION CEILING = 50 us. Rationale (measured +
+// datasheet, see faultycat-tools/characterization/CONCLUSION_crowbar_limits.md):
+// the crowbar is a sustained VCC-to-GND short; into a real target's low-impedance
+// rail the current is amps. A long pulse exceeds the MOSFETs' Pd (Q7 IRLML2502
+// 1.25 W / Q8 IRF7807 2.5 W) and pushes Tj past 150 C -> the FET burns, and the
+// target dies first. The datasheet pulsed current (IDM 33 A/66 A) is only valid
+// for <=~300 us pulses at <1% duty. 50 us keeps every shot inside the pulsed SOA.
+//
+// Define CROWBAR_UNLOCK_HW_LIMITS at build time ONLY for bench characterization
+// into a current-limited load (e.g. 3.3 V / 100 ohm); it raises the ceiling to
+// the u32 arithmetic limit (tick count = (width_ns+7)/8, so UINT32_MAX-7 =
+// 4294967288 ns ~4.29 s). NEVER flash an unlocked build with a live DUT attached.
+#ifdef CROWBAR_UNLOCK_HW_LIMITS
+#define CROWBAR_PIO_WIDTH_NS_MAX 4294967288u
+#define CROWBAR_PIO_DELAY_US_MAX 34359738u  // floor((2^32-1)/125) us (~34.36 s)
+#else
+#define CROWBAR_PIO_WIDTH_NS_MAX 50000u     // 50 us — datasheet-safe thermal ceiling
+#define CROWBAR_PIO_DELAY_US_MAX 1000000u   // 1 s pre-pulse delay cap
+#endif
 
 typedef struct {
     crowbar_trig_t trigger;
