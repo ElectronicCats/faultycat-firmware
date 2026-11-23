@@ -202,6 +202,8 @@ static void shell_help(void) {
     shell_print(
         "SHELL:   la sump enter                               SUMP/OLS for PulseView/sigrok\n");
     shell_print("SHELL:                                                exit on host disconnect\n");
+    shell_print("SHELL: --- Target ADC profile (HV-safe) ---\n");
+    shell_print("SHELL:   adc start|stop|status                      8KB GP29 ring; read via emfi capture\n");
     shell_print("SHELL: --- Campaign (F9) ---\n");
     shell_print("SHELL:   campaign status                              show state + counters\n");
     shell_print("SHELL:   campaign stop                                halt running sweep\n");
@@ -1866,6 +1868,32 @@ static void cmd_target_reset(int argc, char** argv) {
     shell_printf("RESET: OK pulsed GP%u low %lums\n", gp, (unsigned long)ms);
 }
 
+// HV-safe ADC profiling: start/stop the 8 KB GP29 DMA ring without firing
+// EMFI or crowbar. The host reads samples with the existing EMFI CAPTURE
+// protocol (CMD_CAPTURE), so no new wire command is needed.
+static void process_adc_subcmd(int argc, char** argv) {
+    if (argc < 2) {
+        shell_print("ADC: ERR usage: adc start|stop|status\n");
+        return;
+    }
+    if (!strcmp(argv[1], "start")) {
+        if (emfi_capture_is_running()) {
+            shell_print("ADC: WARN already running\n");
+        } else {
+            emfi_capture_start();
+            shell_print("ADC: OK capture started (GP29, 8-bit @ full ADC speed)\n");
+        }
+    } else if (!strcmp(argv[1], "stop")) {
+        emfi_capture_stop();
+        shell_printf("ADC: OK stopped fill=%lu\n", (unsigned long)emfi_capture_fill());
+    } else if (!strcmp(argv[1], "status")) {
+        shell_printf("ADC: running=%d fill=%lu\n", emfi_capture_is_running() ? 1 : 0,
+                     (unsigned long)emfi_capture_fill());
+    } else {
+        shell_printf("ADC: ERR unknown subcmd %s\n", argv[1]);
+    }
+}
+
 static void process_shell_line(char* line) {
     // Tokenize on whitespace; up to 8 tokens — `jtag init <tdi> <tdo>
     // <tms> <tck> <trst>` is the longest at 7 tokens.
@@ -1894,6 +1922,10 @@ static void process_shell_line(char* line) {
     }
     if (!strcmp(argv[0], "scan")) {
         process_scan_subcmd(argc, argv);
+        return;
+    }
+    if (!strcmp(argv[0], "adc")) {
+        process_adc_subcmd(argc, argv);
         return;
     }
     if (!strcmp(argv[0], "campaign")) {
