@@ -1500,6 +1500,7 @@ static bool campaign_executor_emfi(uint32_t step, uint32_t delay, uint32_t width
         .delay_us          = delay,
         .width_us          = width,
         .charge_timeout_ms = CAMPAIGN_HV_CHARGE_WAIT_MS,
+        .repeat            = prev.repeat,  // preserve host multipulse setting
     };
     if (!emfi_campaign_configure(&cfg)) {
         *out_fire = CAMPAIGN_FIRE_CONFIGURE_ERR;
@@ -1599,6 +1600,10 @@ static bool campaign_executor_crowbar(uint32_t step, uint32_t delay, uint32_t wi
         .output   = output,
         .delay_us = delay,
         .width_ns = width,
+        // Preserve the operator's multipulse setting: the host applies
+        // `repeat` via the engine CONFIGURE before starting the sweep,
+        // and the campaign axes themselves do not carry a pulse count.
+        .repeat   = prev.repeat,
     };
     if (!crowbar_campaign_configure(&cfg)) {
         *out_fire = CAMPAIGN_FIRE_CONFIGURE_ERR;
