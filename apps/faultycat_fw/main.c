@@ -202,6 +202,7 @@ static void shell_help(void) {
     shell_print(
         "SHELL:   la sump enter                               SUMP/OLS for PulseView/sigrok\n");
     shell_print("SHELL:                                                exit on host disconnect\n");
+    shell_print("SHELL:   gpio <ch> <0|1>                             drive scanner channel out\n");
     shell_print("SHELL: --- Target ADC profile (HV-safe) ---\n");
     shell_print("SHELL:   adc start|stop|status                      8KB GP29 ring; read via emfi capture\n");
     shell_print("SHELL: --- Campaign (F9) ---\n");
@@ -1922,6 +1923,22 @@ static void process_shell_line(char* line) {
     }
     if (!strcmp(argv[0], "scan")) {
         process_scan_subcmd(argc, argv);
+        return;
+    }
+    if (!strcmp(argv[0], "gpio")) {
+        if (argc < 3) {
+            shell_print("GPIO: ERR usage: gpio <ch> <0|1>\n");
+            return;
+        }
+        uint8_t ch = (uint8_t)strtoul(argv[1], NULL, 0);
+        if (ch >= SCANNER_IO_CHANNEL_COUNT) {
+            shell_print("GPIO: ERR bad channel\n");
+            return;
+        }
+        bool val = (strcmp(argv[2], "1") == 0);
+        scanner_io_set_dir(ch, SCANNER_IO_DIR_OUT);
+        scanner_io_put(ch, val);
+        shell_printf("GPIO: OK ch=%u out=%d\n", (unsigned)ch, val ? 1 : 0);
         return;
     }
     if (!strcmp(argv[0], "adc")) {
