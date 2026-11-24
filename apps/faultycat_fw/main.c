@@ -2176,6 +2176,12 @@ int main(void) {
     // host's reconnect logic then resumes the campaign from its
     // checkpoint instead of needing BOOTSEL+RESET. Read the reset cause
     // BEFORE enabling (enable writes the scratch marker).
+    //
+    // watchdog_enable() alone does NOT start the tick generator — without
+    // watchdog_start_tick() the counter never decrements and the watchdog
+    // silently never fires. That was the first version's bug: the board
+    // stayed wedged forever because the tick was never running.
+    watchdog_start_tick(XOSC_MHZ);
     s_wdt_reboot = watchdog_enable_caused_reboot();
     watchdog_enable(8000, true);
 
