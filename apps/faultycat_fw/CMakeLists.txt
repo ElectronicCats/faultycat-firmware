@@ -29,6 +29,7 @@ target_link_libraries(faultycat PRIVATE
     host_proto_emfi
     host_proto_crowbar
     usb_composite
+    hardware_watchdog
     firmware_version
 )
 

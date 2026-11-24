@@ -14,6 +14,8 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+#include "hardware/watchdog.h"
+
 #include "crowbar_campaign.h"
 #include "crowbar_mosfet.h"
 #include "crowbar_proto.h"
@@ -107,6 +109,11 @@ static void diag_printf(const char* fmt, ...) {
     usb_composite_cdc_write(USB_CDC_SCANNER, buf, (size_t)n);
 }
 
+// Set once in main() from the watchdog scratch marker, printed by the
+// banner on the next scanner-CDC connection. Survives until the first
+// terminal attaches; not cleared so every new terminal sees the warning.
+static bool s_wdt_reboot = false;
+
 static void diag_banner(void) {
     diag_printf("\n========================================\n");
     diag_printf("FaultyCat v3 — F8 diag (composite scanner CDC + unified shell)\n");
@@ -124,6 +131,10 @@ static void diag_banner(void) {
     diag_printf("                type `?` for the command list\n");
     diag_printf("                (JTAG / direct-SWD verbs: WIP, hidden)\n");
     diag_printf(" Snapshot every %u ms.\n\n", SNAPSHOT_PERIOD_MS);
+    if (s_wdt_reboot) {
+        diag_printf("WDT: recovered from a watchdog reset — the main loop had\n");
+        diag_printf("WDT: stopped feeding it (hard fault or blocking wait).\n\n");
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -2157,6 +2168,16 @@ int main(void) {
     campaign_manager_init();
     campaign_manager_set_step_executor(campaign_dispatch_executor, NULL);
     campaign_manager_set_stop_hook(campaign_stop_hook, NULL);
+
+    // Hardware watchdog: 8 s is the RP2040 maximum (RP2040-E1). Every
+    // long path pumps usb_composite_task(), which feeds it, so a healthy
+    // board never trips it. A hard fault or a blocking wait inside the
+    // crowbar/USB stack stops the feed and the chip reboots itself; the
+    // host's reconnect logic then resumes the campaign from its
+    // checkpoint instead of needing BOOTSEL+RESET. Read the reset cause
+    // BEFORE enabling (enable writes the scratch marker).
+    s_wdt_reboot = watchdog_enable_caused_reboot();
+    watchdog_enable(8000, true);
 
     bool last_arm             = false;
     bool last_pulse           = false;

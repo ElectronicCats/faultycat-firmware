@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "dap_stub.h"
+#include "hardware/watchdog.h"
 #include "pico/bootrom.h"
 #include "tusb.h"
 
@@ -22,6 +23,9 @@ void tud_cdc_line_coding_cb(uint8_t itf, cdc_line_coding_t const* coding) {
         // `reset_usb_boot(0, 0)` — no activity LED pin, no disable
         // flags: drop to mass-storage BOOTSEL as if the physical
         // button had been pressed at boot.
+        // Stop the watchdog first: the bootrom must not be reset out
+        // of mass-storage mode while the host is copying the UF2.
+        watchdog_disable();
         reset_usb_boot(0, 0);
     }
 }
@@ -56,6 +60,12 @@ static void pump_vendor(void) {
 }
 
 void usb_composite_task(void) {
+    // Feed the hardware watchdog from the one function every long-running
+    // path (main loop, campaign executor, LA stream, SWD scan) pumps.
+    // If the core wedges — a hard fault, or a blocking PIO/USB wait — the
+    // feed stops and the RP2040 reboots itself instead of sitting silent
+    // until someone presses BOOTSEL+RESET. A no-op before main enables it.
+    watchdog_update();
     tud_task();
     // CDC0 owned by emfi_proto (F4), CDC1 by crowbar_proto (F5-4),
     // CDC2 by the unified diag shell (F6-5 → F8-3, dispatching SWD
