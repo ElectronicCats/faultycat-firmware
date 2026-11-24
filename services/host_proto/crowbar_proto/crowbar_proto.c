@@ -102,6 +102,9 @@ size_t crowbar_proto_dispatch(uint8_t* reply, size_t reply_cap) {
                 .trigger  = (crowbar_trig_t)s_frame_payload[0],
                 .output   = (crowbar_out_t)s_frame_payload[1],
                 .delay_us = unpack_u32_le(&s_frame_payload[2]),
+                .delay2_us = (s_frame_len >= 18u)
+                                 ? unpack_u32_le(&s_frame_payload[14])
+                                 : unpack_u32_le(&s_frame_payload[2]),
                 .width_ns = unpack_u32_le(&s_frame_payload[6]),
                 // Optional 5th u32 (multipulse): pulses per trigger. Absent in
                 // pre-multipulse hosts (10-byte payload) -> single pulse.

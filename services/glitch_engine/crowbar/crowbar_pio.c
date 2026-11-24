@@ -37,7 +37,7 @@
 // shenanigans, idempotent across consecutive fires.
 // ---------------------------------------------------------------------------
 
-static uint16_t s_prog[24];
+static uint16_t s_prog[32];
 static uint32_t s_prog_len;
 static hal_pio_inst_t* s_pio = NULL;
 static uint32_t s_sm         = 1u; // SM 0 belongs to EMFI; crowbar uses SM 1.
@@ -47,6 +47,7 @@ static bool s_loaded         = false;
 static crowbar_out_t s_out   = CROWBAR_OUT_NONE;
 
 static uint32_t s_delay_ticks;
+static uint32_t s_delay2_ticks;
 static uint32_t s_width_ticks;
 static uint32_t s_repeat = 1u;
 
@@ -62,7 +63,7 @@ static uint32_t pin_for_output(crowbar_out_t out) {
 }
 
 static void build_program(const crowbar_pio_params_t* p) {
-    s_prog_len = pio_glitch_build_program(s_prog, p->trigger, PIO_OP_IRQ(1), true);
+    s_prog_len = pio_glitch_build_program_dual(s_prog, p->trigger, PIO_OP_IRQ(1), true);
 }
 
 bool crowbar_pio_init(void) {
@@ -164,6 +165,7 @@ bool crowbar_pio_load(const crowbar_pio_params_t* p) {
     // Cache tick counts; pushed to TX FIFO in crowbar_pio_start so the
     // program reads delay first, then width, in that order.
     s_delay_ticks = p->delay_us * CROWBAR_PIO_TICKS_PER_US;
+    s_delay2_ticks = (p->delay2_us ? p->delay2_us : p->delay_us) * CROWBAR_PIO_TICKS_PER_US;
     // Round up — width_ns of 9 should still produce at least 2 ticks
     // so the pulse hold loop runs once. Floor-by-8 would silently
     // drop sub-tick increments and surprise the operator.
@@ -177,9 +179,11 @@ bool crowbar_pio_load(const crowbar_pio_params_t* p) {
 bool crowbar_pio_start(void) {
     if (!s_claimed || !s_loaded)
         return false;
-    // FIFO order must match pio_glitch_build_program: [repeat-1, delay, width].
+    // FIFO order must match pio_glitch_build_program_dual:
+    // [repeat-1, delay0, delay1, width].
     hal_pio_sm_put_blocking(s_pio, s_sm, s_repeat - 1u);
     hal_pio_sm_put_blocking(s_pio, s_sm, s_delay_ticks);
+    hal_pio_sm_put_blocking(s_pio, s_sm, s_delay2_ticks);
     hal_pio_sm_put_blocking(s_pio, s_sm, s_width_ticks);
     hal_pio_sm_set_enabled(s_pio, s_sm, true);
     return true;

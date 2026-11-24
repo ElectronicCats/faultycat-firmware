@@ -57,6 +57,8 @@ static bool validate_cfg(const crowbar_config_t* c) {
         return false;
     if (c->delay_us > CROWBAR_PIO_DELAY_US_MAX)
         return false;
+    if (c->delay2_us > CROWBAR_PIO_DELAY_US_MAX)
+        return false;
     return true;
 }
 
@@ -85,6 +87,8 @@ bool crowbar_campaign_configure(const crowbar_config_t* cfg) {
     s_cfg = *cfg;
     if (s_cfg.repeat == 0u) // 0 from a pre-repeat host -> single pulse
         s_cfg.repeat = 1u;
+    if (s_cfg.delay2_us == 0u) // 0 = same gap as the initial delay
+        s_cfg.delay2_us = s_cfg.delay_us;
     s_cfg_valid = true;
     // A fresh configure clears any stale ERROR so the operator does
     // not need to disarm explicitly to retry with new params.
@@ -138,6 +142,7 @@ bool crowbar_campaign_fire(uint32_t trigger_timeout_ms) {
         .trigger  = s_cfg.trigger,
         .output   = s_cfg.output,
         .delay_us = s_cfg.delay_us,
+        .delay2_us = s_cfg.delay2_us,
         .width_ns = s_cfg.width_ns,
         .repeat   = (s_cfg.repeat > 0u) ? s_cfg.repeat : 1u,
     };

@@ -91,6 +91,49 @@ static inline uint32_t pio_glitch_compile_trigger_block(uint16_t* out, uint8_t t
     }
 }
 
+// Dual-delay variant for the crowbar: FIFO order is
+// [repeat-1, delay0_ticks, delay1_ticks, width_ticks]. The first pulse waits
+// delay0 after the trigger; every subsequent pulse waits delay1. Registers:
+// X = repeat-1, Y = scratch, ISR = delay1, OSR = width.
+static inline uint32_t pio_glitch_build_program_dual(uint16_t* prog, uint8_t trig,
+                                                     uint16_t irq_op,
+                                                     bool with_pindir_setup) {
+    uint32_t len = 0;
+    if (with_pindir_setup)
+        prog[len++] = PIO_OP_SET_PINDIRS_OUT;
+    prog[len++] = PIO_OP_PULL_BLOCK;      // OSR = repeat-1
+    prog[len++] = PIO_OP_OUT_X_32;        // X = repeat-1
+    prog[len++] = PIO_OP_PULL_BLOCK;      // OSR = delay0
+    prog[len++] = PIO_OP_OUT_Y_32;        // Y = delay0
+    prog[len++] = PIO_OP_PULL_BLOCK;      // OSR = delay1
+    prog[len++] = PIO_OP_OUT_ISR_32;      // ISR = delay1
+    prog[len++] = PIO_OP_PULL_BLOCK;      // OSR = width (kept)
+    len += pio_glitch_compile_trigger_block(&prog[len], trig);
+
+    // First pulse: delay0 from Y.
+    uint8_t d0_loop = (uint8_t)len;
+    prog[len++] = pio_glitch_op_jmp_y_dec(d0_loop);
+    prog[len++] = PIO_OP_MOV_Y_OSR;       // Y = width
+    prog[len++] = PIO_OP_SET_PIN_HIGH;
+    uint8_t h0_loop = (uint8_t)len;
+    prog[len++] = pio_glitch_op_jmp_y_dec(h0_loop);
+    prog[len++] = PIO_OP_SET_PIN_LOW;
+
+    // Remaining (repeat-1) pulses: reload delay1 and width each time.
+    uint8_t rem = (uint8_t)len;
+    prog[len++] = PIO_OP_MOV_Y_ISR;       // Y = delay1
+    uint8_t d1_loop = (uint8_t)len;
+    prog[len++] = pio_glitch_op_jmp_y_dec(d1_loop);
+    prog[len++] = PIO_OP_MOV_Y_OSR;       // Y = width
+    prog[len++] = PIO_OP_SET_PIN_HIGH;
+    uint8_t h1_loop = (uint8_t)len;
+    prog[len++] = pio_glitch_op_jmp_y_dec(h1_loop);
+    prog[len++] = PIO_OP_SET_PIN_LOW;
+    prog[len++] = pio_glitch_op_jmp_x_dec(rem);
+    prog[len++] = irq_op;
+    return len;
+}
+
 // Builds the shared delay/trigger/pulse/IRQ program into `prog` and returns
 // its length. `irq_op` is the encoded IRQ instruction to raise on
 // completion. `with_pindir_setup` prepends a SET PINDIRS,1 instruction
