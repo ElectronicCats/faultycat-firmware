@@ -102,7 +102,7 @@ size_t crowbar_proto_dispatch(uint8_t* reply, size_t reply_cap) {
                 .trigger  = (crowbar_trig_t)s_frame_payload[0],
                 .output   = (crowbar_out_t)s_frame_payload[1],
                 .delay_us = unpack_u32_le(&s_frame_payload[2]),
-                .delay2_us = (s_frame_len >= 18u)
+                .inter_pulse_gap_us = (s_frame_len >= 18u)
                                  ? unpack_u32_le(&s_frame_payload[14])
                                  : unpack_u32_le(&s_frame_payload[2]),
                 .width_ns = unpack_u32_le(&s_frame_payload[6]),

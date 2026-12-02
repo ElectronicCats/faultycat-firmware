@@ -47,7 +47,7 @@ static bool s_loaded         = false;
 static crowbar_out_t s_out   = CROWBAR_OUT_NONE;
 
 static uint32_t s_delay_ticks;
-static uint32_t s_delay2_ticks;
+static uint32_t s_gap_ticks;
 static uint32_t s_width_ticks;
 static uint32_t s_repeat = 1u;
 
@@ -165,7 +165,7 @@ bool crowbar_pio_load(const crowbar_pio_params_t* p) {
     // Cache tick counts; pushed to TX FIFO in crowbar_pio_start so the
     // program reads delay first, then width, in that order.
     s_delay_ticks = p->delay_us * CROWBAR_PIO_TICKS_PER_US;
-    s_delay2_ticks = (p->delay2_us ? p->delay2_us : p->delay_us) * CROWBAR_PIO_TICKS_PER_US;
+    s_gap_ticks = (p->inter_pulse_gap_us ? p->inter_pulse_gap_us : p->delay_us) * CROWBAR_PIO_TICKS_PER_US;
     // Round up — width_ns of 9 should still produce at least 2 ticks
     // so the pulse hold loop runs once. Floor-by-8 would silently
     // drop sub-tick increments and surprise the operator.
@@ -180,10 +180,10 @@ bool crowbar_pio_start(void) {
     if (!s_claimed || !s_loaded)
         return false;
     // FIFO order must match pio_glitch_build_program_dual:
-    // [repeat-1, delay0, delay1, width].
+    // [repeat-1, first-pulse delay, inter-pulse gap, width].
     hal_pio_sm_put_blocking(s_pio, s_sm, s_repeat - 1u);
     hal_pio_sm_put_blocking(s_pio, s_sm, s_delay_ticks);
-    hal_pio_sm_put_blocking(s_pio, s_sm, s_delay2_ticks);
+    hal_pio_sm_put_blocking(s_pio, s_sm, s_gap_ticks);
     hal_pio_sm_put_blocking(s_pio, s_sm, s_width_ticks);
     hal_pio_sm_set_enabled(s_pio, s_sm, true);
     return true;

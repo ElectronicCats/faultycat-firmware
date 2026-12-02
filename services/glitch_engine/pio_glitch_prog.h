@@ -91,10 +91,11 @@ static inline uint32_t pio_glitch_compile_trigger_block(uint16_t* out, uint8_t t
     }
 }
 
-// Dual-delay variant for the crowbar: FIFO order is
-// [repeat-1, delay0_ticks, delay1_ticks, width_ticks]. The first pulse waits
-// delay0 after the trigger; every subsequent pulse waits delay1. Registers:
-// X = repeat-1, Y = scratch, ISR = delay1, OSR = width.
+// Two-stage delay variant for the crowbar: FIFO order is
+// [repeat-1, first_pulse_delay_ticks, inter_pulse_gap_ticks, width_ticks].
+// The first pulse waits first_pulse_delay after the trigger; every
+// subsequent pulse waits inter_pulse_gap. Registers:
+// X = repeat-1, Y = first_pulse_delay, ISR = inter_pulse_gap, OSR = width.
 static inline uint32_t pio_glitch_build_program_dual(uint16_t* prog, uint8_t trig,
                                                      uint16_t irq_op,
                                                      bool with_pindir_setup) {
@@ -103,14 +104,14 @@ static inline uint32_t pio_glitch_build_program_dual(uint16_t* prog, uint8_t tri
         prog[len++] = PIO_OP_SET_PINDIRS_OUT;
     prog[len++] = PIO_OP_PULL_BLOCK;      // OSR = repeat-1
     prog[len++] = PIO_OP_OUT_X_32;        // X = repeat-1
-    prog[len++] = PIO_OP_PULL_BLOCK;      // OSR = delay0
-    prog[len++] = PIO_OP_OUT_Y_32;        // Y = delay0
-    prog[len++] = PIO_OP_PULL_BLOCK;      // OSR = delay1
-    prog[len++] = PIO_OP_OUT_ISR_32;      // ISR = delay1
+    prog[len++] = PIO_OP_PULL_BLOCK;      // OSR = first-pulse delay
+    prog[len++] = PIO_OP_OUT_Y_32;        // Y = first-pulse delay
+    prog[len++] = PIO_OP_PULL_BLOCK;      // OSR = inter-pulse gap
+    prog[len++] = PIO_OP_OUT_ISR_32;      // ISR = inter-pulse gap
     prog[len++] = PIO_OP_PULL_BLOCK;      // OSR = width (kept)
     len += pio_glitch_compile_trigger_block(&prog[len], trig);
 
-    // First pulse: delay0 from Y.
+    // First pulse: first_pulse_delay from Y.
     uint8_t d0_loop = (uint8_t)len;
     prog[len++] = pio_glitch_op_jmp_y_dec(d0_loop);
     prog[len++] = PIO_OP_MOV_Y_OSR;       // Y = width
@@ -119,9 +120,9 @@ static inline uint32_t pio_glitch_build_program_dual(uint16_t* prog, uint8_t tri
     prog[len++] = pio_glitch_op_jmp_y_dec(h0_loop);
     prog[len++] = PIO_OP_SET_PIN_LOW;
 
-    // Remaining (repeat-1) pulses: reload delay1 and width each time.
+    // Remaining (repeat-1) pulses: reload inter_pulse_gap and width each time.
     uint8_t rem = (uint8_t)len;
-    prog[len++] = PIO_OP_MOV_Y_ISR;       // Y = delay1
+    prog[len++] = PIO_OP_MOV_Y_ISR;       // Y = inter-pulse gap
     uint8_t d1_loop = (uint8_t)len;
     prog[len++] = pio_glitch_op_jmp_y_dec(d1_loop);
     prog[len++] = PIO_OP_MOV_Y_OSR;       // Y = width
