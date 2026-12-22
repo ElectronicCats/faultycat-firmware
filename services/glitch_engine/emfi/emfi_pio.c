@@ -29,7 +29,7 @@ static uint32_t s_width_ticks;
 static uint32_t s_repeat = 1u;
 
 static void build_program(const emfi_pio_params_t* p) {
-    s_prog_len = pio_glitch_build_program(s_prog, p->trigger, PIO_OP_IRQ(0), false);
+    s_prog_len = pio_glitch_build_program(s_prog, p->trigger, PIO_OP_IRQ(0), false, 0u);
 }
 
 bool emfi_pio_init(void) {

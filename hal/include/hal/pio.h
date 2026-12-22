@@ -45,6 +45,10 @@ hal_pio_inst_t* hal_pio_instance(uint8_t which);
 
 // True if `program` can be loaded into `pio` at this moment.
 bool hal_pio_can_add_program(hal_pio_inst_t* pio, const hal_pio_program_t* program);
+// Place a program at a specific instruction-memory offset (must match the base
+// it was built with).
+bool hal_pio_can_add_program_at(hal_pio_inst_t* pio, const hal_pio_program_t* program, uint32_t offset);
+bool hal_pio_add_program_at(hal_pio_inst_t* pio, const hal_pio_program_t* program, uint32_t offset);
 
 // Load `program`. Writes the chosen offset into `*offset_out` on
 // success. Returns false if no room.

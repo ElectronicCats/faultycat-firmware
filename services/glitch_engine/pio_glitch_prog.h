@@ -96,8 +96,11 @@ static inline uint32_t pio_glitch_compile_trigger_block(uint16_t* out, uint8_t t
 // completion. `with_pindir_setup` prepends a SET PINDIRS,1 instruction
 // (crowbar's gate pin needs it embedded in-program — see crowbar_pio.c's
 // build_program comment for why; EMFI's GP14 doesn't).
+// `base` is the PIO instruction-memory offset the program will be loaded at.
+// JMP targets are absolute PIO addresses, so every jump is encoded as
+// base + index. Build with the offset the program is actually placed at.
 static inline uint32_t pio_glitch_build_program(uint16_t* prog, uint8_t trig, uint16_t irq_op,
-                                                bool with_pindir_setup) {
+                                                bool with_pindir_setup, uint32_t base) {
     uint32_t len = 0;
     if (with_pindir_setup)
         prog[len++] = PIO_OP_SET_PINDIRS_OUT;
@@ -114,13 +117,13 @@ static inline uint32_t pio_glitch_build_program(uint16_t* prog, uint8_t trig, ui
     prog[len++] = PIO_OP_OUT_ISR_32;                           // ISR = delay_ticks
     prog[len++] = PIO_OP_PULL_BLOCK;                           // OSR = width_ticks (kept in OSR)
     len += pio_glitch_compile_trigger_block(&prog[len], trig); // wait for trigger once
-    uint8_t pulse_addr = (uint8_t)len;
+    uint8_t pulse_addr = (uint8_t)(base + len);
     prog[len++]        = PIO_OP_MOV_Y_ISR; // Y = delay
-    uint8_t delay_loop = (uint8_t)len;
+    uint8_t delay_loop = (uint8_t)(base + len);
     prog[len++]        = pio_glitch_op_jmp_y_dec(delay_loop);
     prog[len++]        = PIO_OP_MOV_Y_OSR; // Y = width
     prog[len++]        = PIO_OP_SET_PIN_HIGH;
-    uint8_t hold_loop  = (uint8_t)len;
+    uint8_t hold_loop  = (uint8_t)(base + len);
     prog[len++]        = pio_glitch_op_jmp_y_dec(hold_loop);
     prog[len++]        = PIO_OP_SET_PIN_LOW;
     prog[len++]        = pio_glitch_op_jmp_x_dec(pulse_addr); // repeat

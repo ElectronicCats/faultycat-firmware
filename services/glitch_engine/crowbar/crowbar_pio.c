@@ -61,8 +61,8 @@ static uint32_t pin_for_output(crowbar_out_t out) {
     }
 }
 
-static void build_program(const crowbar_pio_params_t* p) {
-    s_prog_len = pio_glitch_build_program(s_prog, p->trigger, PIO_OP_IRQ(1), true);
+static void build_program(const crowbar_pio_params_t* p, uint32_t base) {
+    s_prog_len = pio_glitch_build_program(s_prog, p->trigger, PIO_OP_IRQ(1), true, base);
 }
 
 bool crowbar_pio_init(void) {
@@ -129,15 +129,30 @@ bool crowbar_pio_load(const crowbar_pio_params_t* p) {
     if (p->delay_us > CROWBAR_PIO_DELAY_US_MAX)
         return false;
 
-    build_program(p);
+    // Remove the previous program before building the new one: build_program()
+    // overwrites s_prog and s_prog_len, so removing after it would pass the new
+    // length and instructions for the old program.
     if (s_loaded) {
         hal_pio_program_t old = {.instructions = s_prog, .length = s_prog_len, .origin = -1};
         hal_pio_remove_program(s_pio, &old, s_offset);
         s_loaded = false;
     }
 
-    hal_pio_program_t prog = {.instructions = s_prog, .length = s_prog_len, .origin = -1};
-    if (!hal_pio_add_program(s_pio, &prog, &s_offset))
+    // JMP targets are absolute, so the program must be encoded for the offset it
+    // lands at. Use the first offset that fits (EMFI may already hold offset 0).
+    bool placed = false;
+    for (uint32_t base = 0u; base < 32u && !placed; base++) {
+        build_program(p, base);
+        if (base + s_prog_len > 32u)
+            break;
+        hal_pio_program_t cand = {.instructions = s_prog, .length = s_prog_len, .origin = -1};
+        if (hal_pio_can_add_program_at(s_pio, &cand, base) &&
+            hal_pio_add_program_at(s_pio, &cand, base)) {
+            s_offset = base;
+            placed   = true;
+        }
+    }
+    if (!placed)
         return false;
     s_loaded = true;
     s_out    = p->output;
@@ -156,6 +171,10 @@ bool crowbar_pio_load(const crowbar_pio_params_t* p) {
         .in_pin_base       = BOARD_GP_EXT_TRIGGER,
         .in_pin_count      = 1,
         .clk_div           = CROWBAR_PIO_CLK_DIV,
+        // Wrap over this program only: last instruction (IRQ) back to the first.
+        // The SM must never execute words past offset+len.
+        .wrap_target       = 0u,
+        .wrap_end          = s_prog_len - 1u,
     };
     hal_pio_sm_configure(s_pio, s_sm, s_offset, &cfg);
     hal_pio_sm_clear_fifos(s_pio, s_sm);
