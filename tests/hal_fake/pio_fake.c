@@ -227,3 +227,13 @@ void hal_fake_pio_raise_irq(uint8_t which, uint32_t irq_index) {
         return;
     hal_fake_pio_insts[which].irq[irq_index] = true;
 }
+
+bool hal_pio_can_add_program_at(hal_pio_inst_t* pio, const hal_pio_program_t* p, uint32_t offset) {
+    (void)pio; (void)p; (void)offset;
+    return true;
+}
+
+bool hal_pio_add_program_at(hal_pio_inst_t* pio, const hal_pio_program_t* p, uint32_t offset) {
+    (void)pio; (void)p; (void)offset;
+    return true;
+}

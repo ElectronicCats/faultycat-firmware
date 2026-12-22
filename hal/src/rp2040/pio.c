@@ -199,3 +199,19 @@ void hal_pio_set_consecutive_pindirs(hal_pio_inst_t* pio, uint32_t sm, uint32_t 
         return;
     pio_sm_set_consecutive_pindirs(as_pio(pio), (uint)sm, (uint)base, (uint)count, is_out);
 }
+
+bool hal_pio_can_add_program_at(hal_pio_inst_t* pio, const hal_pio_program_t* p, uint32_t offset) {
+    if (!pio || !p || offset > 31u)
+        return false;
+    pio_program_t prog = {
+        .instructions = p->instructions, .length = (uint8_t)p->length, .origin = (int8_t)p->origin};
+    return pio_can_add_program_at_offset(as_pio(pio), &prog, (uint)offset);
+}
+
+bool hal_pio_add_program_at(hal_pio_inst_t* pio, const hal_pio_program_t* p, uint32_t offset) {
+    if (!pio || !p || offset > 31u)
+        return false;
+    pio_program_t prog = {
+        .instructions = p->instructions, .length = (uint8_t)p->length, .origin = (int8_t)p->origin};
+    return pio_add_program_at_offset(as_pio(pio), &prog, (uint)offset);
+}
