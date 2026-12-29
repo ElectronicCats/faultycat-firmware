@@ -159,8 +159,19 @@ static void test_ticks_per_us_is_125(void) {
     TEST_ASSERT_EQUAL_UINT32(125u, emfi_pio_ticks_per_us());
 }
 
+static void test_load_wraps_within_own_program(void) {
+    emfi_pio_init();
+    emfi_pio_params_t p = {.trigger = EMFI_TRIG_IMMEDIATE, .delay_us = 0u, .width_us = 5u};
+    TEST_ASSERT_TRUE(emfi_pio_load(&p));
+    // Otherwise the SM runs foreign instruction memory after the IRQ.
+    TEST_ASSERT_EQUAL_UINT32(0u, hal_fake_pio_insts[0].sm[0].last_cfg.wrap_target);
+    TEST_ASSERT_EQUAL_UINT32(hal_fake_pio_insts[0].program.length - 1u,
+                             hal_fake_pio_insts[0].sm[0].last_cfg.wrap_end);
+}
+
 int main(void) {
     UNITY_BEGIN();
+    RUN_TEST(test_load_wraps_within_own_program);
     RUN_TEST(test_init_claims_pio0_sm0);
     RUN_TEST(test_init_fails_if_sm0_already_claimed);
     RUN_TEST(test_deinit_unclaims_and_drops_program);

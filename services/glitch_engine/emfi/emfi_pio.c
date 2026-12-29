@@ -29,7 +29,7 @@ static uint32_t s_width_ticks;
 static uint32_t s_repeat = 1u;
 
 static void build_program(const emfi_pio_params_t* p) {
-    s_prog_len = pio_glitch_build_program(s_prog, p->trigger, PIO_OP_IRQ(0), false, 0u);
+    s_prog_len = pio_glitch_build_program(s_prog, p->trigger, PIO_OP_IRQ(0), false);
 }
 
 bool emfi_pio_init(void) {
@@ -68,12 +68,12 @@ bool emfi_pio_load(const emfi_pio_params_t* p) {
     if (p->width_us < EMFI_PULSE_MIN_WIDTH_US || p->width_us > EMFI_PULSE_MAX_WIDTH_US)
         return false;
 
-    build_program(p);
     if (s_loaded) {
         hal_pio_program_t old = {.instructions = s_prog, .length = s_prog_len, .origin = -1};
         hal_pio_remove_program(s_pio, &old, s_offset);
         s_loaded = false;
     }
+    build_program(p);
 
     hal_pio_program_t prog = {.instructions = s_prog, .length = s_prog_len, .origin = -1};
     if (!hal_pio_add_program(s_pio, &prog, &s_offset))
@@ -98,6 +98,10 @@ bool emfi_pio_load(const emfi_pio_params_t* p) {
         .in_pin_base       = BOARD_GP_EXT_TRIGGER,
         .in_pin_count      = 1,
         .clk_div           = EMFI_PIO_CLK_DIV,
+        // Default wrap is 0..31: after the IRQ the SM would run off the end into
+        // unowned instruction memory. Wrap back to our own PULL and stall there.
+        .wrap_target = 0u,
+        .wrap_end    = s_prog_len - 1u,
     };
     hal_pio_sm_configure(s_pio, s_sm, s_offset, &cfg);
     hal_pio_sm_clear_fifos(s_pio, s_sm);
